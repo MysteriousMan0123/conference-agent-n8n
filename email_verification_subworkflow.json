@@ -1,0 +1,635 @@
+{
+  "name": "Email Verification - Conference Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        304,
+        208
+      ],
+      "id": "ed2e3320-d7e8-4cf8-a61e-0e7d7d8af3df",
+      "name": "Manual Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 515680408,
+          "mode": "list",
+          "cachedResultName": "Enriched Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=515680408"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        544,
+        208
+      ],
+      "id": "b95dc97b-5504-41eb-8551-939d424ef5bd",
+      "name": "Read New Contacts",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst emails = [];\nconst rowMap = [];\n\nfor (const item of items) {\n  const email = (item.json['Email'] || '').trim();\n  const zbStatus = (item.json['ZB status'] || item.json['ZB Status'] || '').trim();\n  const rowNumber = item.json.row_number;\n\n  if (email && !zbStatus) {\n    emails.push(email);\n    rowMap.push({ row_number: rowNumber, email: email });\n  }\n}\n\nif (emails.length === 0) {\n  return [{ json: { _empty: true, message: 'No emails to verify' } }];\n}\n\nlet csvContent = 'email\\n';\nfor (const email of emails) {\n  csvContent += email + '\\n';\n}\n\nreturn [{ json: { csvContent: csvContent, emailCount: emails.length, rowMap: rowMap } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        208
+      ],
+      "id": "96afbd0a-c7e3-4820-a1c6-cbfe96e3d31c",
+      "name": "Filter and Build CSV"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst filtered = items.filter(item => !item.json._empty);\nreturn filtered.length > 0 ? filtered : [];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        208
+      ],
+      "id": "cd7c0c05-cebd-4e37-9153-fc85adf4d8ea",
+      "name": "Skip if No Emails"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bulkapi.zerobounce.net/v2/sendfile",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "api_key",
+              "value": "YOUR_ZEROBOUNCE_API_KEY"
+            },
+            {
+              "name": "email_address_column",
+              "value": "1"
+            },
+            {
+              "name": "has_header_row",
+              "value": "true"
+            },
+            {
+              "name": "remove_duplicate",
+              "value": "true"
+            },
+            {
+              "name": "return_url",
+              "value": "https://your-n8n-instance.example.com/webhook/Conference Agent"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1504,
+        208
+      ],
+      "id": "4a66e416-b778-4cf7-8393-12ed310f88c2",
+      "name": "ZeroBounce Submit"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log the submission response\nconst submitResponse = $input.first().json;\nconst csvData = $('Filter and Build CSV').first().json;\n\nreturn [{\n  json: {\n    file_id: submitResponse.file_id || submitResponse.fileId || null,\n    success: submitResponse.success || false,\n    message: submitResponse.message || 'Submitted',\n    file_name: submitResponse.file_name || null,\n    emailCount: csvData.emailCount,\n    status: 'Submitted to ZeroBounce - waiting for webhook callback'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1712,
+        208
+      ],
+      "id": "aca7c820-58d6-48ea-a475-e1a3f2f3cc53",
+      "name": "Log Submission"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "Conference Agent",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        304,
+        608
+      ],
+      "id": "cf776dcd-cd01-4554-a74e-cb3f282b56d3",
+      "name": "ZeroBounce Webhook",
+      "webhookId": "ab8c1f08-5d7e-4672-b625-15a439c42849"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract file_id from ZeroBounce callback\n// ZB sends back the file_id when validation is complete\nconst body = $input.first().json.body || $input.first().json;\nconst fileId = body.file_id || body.fileId || body.fileid || null;\n\nif (!fileId) {\n  // Try to find file_id anywhere in the body\n  const bodyStr = JSON.stringify(body);\n  const match = bodyStr.match(/file_id[\"':]*\\s*[\"']?([a-f0-9-]+)/i);\n  if (match) {\n    return [{ json: { file_id: match[1] } }];\n  }\n  return [{ json: { error: 'No file_id in webhook callback', rawBody: bodyStr.substring(0, 500) } }];\n}\n\nreturn [{ json: { file_id: fileId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        608
+      ],
+      "id": "2e9ec1cc-8e7a-499b-a9a8-20c4f1289f24",
+      "name": "Extract File ID"
+    },
+    {
+      "parameters": {
+        "url": "=https://bulkapi.zerobounce.net/v2/getfile?api_key=YOUR_ZEROBOUNCE_API_KEY&file_id={{ $json.file_id }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        608
+      ],
+      "id": "eb47bb1e-400a-4af6-a74c-fc65120977eb",
+      "name": "ZB Download Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse ZeroBounce CSV results\n// getfile returns a CSV file with columns:\n// \"Email Address\", \"ZB Status\", \"ZB Sub Status\", \"ZB Account\", \"ZB Domain\", etc.\n\nconst rawData = $input.first().json.data || $input.first().json.body || $input.first().json;\nlet csvText = '';\n\nif (typeof rawData === 'string') {\n  csvText = rawData;\n} else if (rawData.data && typeof rawData.data === 'string') {\n  csvText = rawData.data;\n} else {\n  // If it came as JSON somehow, try to handle it\n  csvText = JSON.stringify(rawData);\n}\n\n// Parse CSV\nconst lines = csvText.split('\\n').filter(l => l.trim());\nif (lines.length < 2) {\n  return [{ json: { _empty: true, error: 'No results in ZB response', rawLength: csvText.length } }];\n}\n\n// Parse header row - handle quoted CSV fields\nfunction parseCSVLine(line) {\n  const result = [];\n  let current = '';\n  let inQuotes = false;\n  for (let i = 0; i < line.length; i++) {\n    const char = line[i];\n    if (char === '\"') {\n      inQuotes = !inQuotes;\n    } else if (char === ',' && !inQuotes) {\n      result.push(current.trim());\n      current = '';\n    } else {\n      current += char;\n    }\n  }\n  result.push(current.trim());\n  return result;\n}\n\nconst headers = parseCSVLine(lines[0]);\nconst results = [];\n\nfor (let i = 1; i < lines.length; i++) {\n  const values = parseCSVLine(lines[i]);\n  const row = {};\n  headers.forEach((h, idx) => {\n    row[h.replace(/\"/g, '')] = (values[idx] || '').replace(/\"/g, '');\n  });\n\n  // ZB CSV columns: \"Email Address\", \"ZB Status\", \"ZB Sub Status\"\n  const email = (row['Email Address'] || row['email'] || row['email_address'] || '').trim().toLowerCase();\n  const status = (row['ZB Status'] || row['status'] || '').trim().toLowerCase();\n  const subStatus = (row['ZB Sub Status'] || row['sub_status'] || '').trim();\n\n  if (email) {\n    results.push({\n      json: {\n        email: email,\n        zbStatus: status,\n        zbSubStatus: subStatus\n      }\n    });\n  }\n}\n\nreturn results.length > 0 ? results : [{ json: { _empty: true, error: 'No emails parsed from ZB CSV' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        608
+      ],
+      "id": "f5d89d88-505a-43a2-a5d7-0fdc3300474f",
+      "name": "Parse ZB Results"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 515680408,
+          "mode": "list",
+          "cachedResultName": "Enriched Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=515680408"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        608
+      ],
+      "id": "9f3cb5b9-c33c-4b24-b23f-41a15bb1f6b1",
+      "name": "Read Sheet for Matching",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const zbResults = $('Parse ZB Results').all();\nconst sheetRows = $('Read Sheet for Matching').all();\n\nconst zbMap = new Map();\nfor (const r of zbResults) {\n  if (r.json._empty) continue;\n  zbMap.set(r.json.email.toLowerCase(), {\n    status: r.json.zbStatus,\n    subStatus: r.json.zbSubStatus\n  });\n}\n\nconst seenRows = new Set();\nconst updates = [];\n\nfor (const row of sheetRows) {\n  const rowNum = row.json.row_number;\n  if (seenRows.has(rowNum)) continue;\n  seenRows.add(rowNum);\n\n  const email = (row.json['Email'] || '').trim().toLowerCase();\n  if (email && zbMap.has(email)) {\n    const zb = zbMap.get(email);\n    updates.push({\n      json: {\n        row_number: rowNum,\n        'ZB status': zb.status + (zb.subStatus ? ' (' + zb.subStatus + ')' : '')\n      }\n    });\n  }\n}\n\nreturn updates.length > 0 ? updates : [{ json: { _empty: true } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        608
+      ],
+      "id": "e89c9ed8-77ea-4ac8-9b9f-09ca73c3e435",
+      "name": "Match ZB to Rows"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst filtered = items.filter(item => !item.json._empty);\nreturn filtered.length > 0 ? filtered : [];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        608
+      ],
+      "id": "35079570-b967-42b9-8314-9222c61737dc",
+      "name": "Skip if No Matches"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 515680408,
+          "mode": "list",
+          "cachedResultName": "Enriched Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=515680408"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "ZB status": "={{ $json['ZB status'] }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "Source Row",
+              "displayName": "Source Row",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "School",
+              "displayName": "School",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Original Title",
+              "displayName": "Original Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Apollo Title",
+              "displayName": "Apollo Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Country",
+              "displayName": "Country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Match_status",
+              "displayName": "Match_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Apollo Id",
+              "displayName": "Apollo Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Lifecycle Stage",
+              "displayName": "Lifecycle Stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ZB status",
+              "displayName": "ZB status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1984,
+        608
+      ],
+      "id": "91522330-03cc-46b0-955d-0682a84bdf71",
+      "name": "Update ZB Status",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Email Verification - ZeroBounce\n\n**Main flow** (Manual Trigger):\nRead New Contacts \u2192 Filter contacts with emails \u2192 Build CSV \u2192 Submit to ZeroBounce with webhook URL\n\n**Webhook flow** (fires automatically when ZB finishes):\nZB callback \u2192 Extract file_id \u2192 Download CSV results \u2192 Parse CSV \u2192 Read sheet \u2192 Match by email \u2192 Update ZB Status\n\n**IMPORTANT NOTES:**\n- getfile returns a CSV file (application/octet-stream), not JSON\n- CSV columns are: Email Address, ZB Status, ZB Sub Status, etc.\n- sendfile requires has_header_row=true since our CSV has headers\n- Possible ZB statuses: valid, invalid, catch-all, spamtrap, abuse, do_not_mail, unknown\n\n**API Keys to replace:**\n- YOUR_ZEROBOUNCE_API_KEY (2 places - Submit + Download)\n- YOUR_ZB_WEBHOOK_URL (1 place - get from webhook node after publishing)\n\n**To adapt for Verified Contacts sheet:**\nDuplicate workflow, change sheet names, add Email (CRM) check in filter code"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fba36ec3-faf2-4cfe-b7d4-b1874e9dd844",
+      "name": "Instructions"
+    },
+    {
+      "parameters": {
+        "jsCode": "const csvContent = $input.first().json.csvContent;\n\nconst base64 = btoa(csvContent);\n\nreturn [{\n  json: {\n    emailCount: $input.first().json.emailCount,\n    rowMap: $input.first().json.rowMap\n  },\n  binary: {\n    file: {\n      data: base64,\n      mimeType: 'text/csv',\n      fileName: 'emails.csv'\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        208
+      ],
+      "id": "08e8537f-c576-4afe-80d7-bf0118f4fffd",
+      "name": "Convert CSV to File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read New Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read New Contacts": {
+      "main": [
+        [
+          {
+            "node": "Filter and Build CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter and Build CSV": {
+      "main": [
+        [
+          {
+            "node": "Skip if No Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip if No Emails": {
+      "main": [
+        [
+          {
+            "node": "Convert CSV to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZeroBounce Submit": {
+      "main": [
+        [
+          {
+            "node": "Log Submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZeroBounce Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract File ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract File ID": {
+      "main": [
+        [
+          {
+            "node": "ZB Download Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZB Download Results": {
+      "main": [
+        [
+          {
+            "node": "Parse ZB Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse ZB Results": {
+      "main": [
+        [
+          {
+            "node": "Read Sheet for Matching",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet for Matching": {
+      "main": [
+        [
+          {
+            "node": "Match ZB to Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match ZB to Rows": {
+      "main": [
+        [
+          {
+            "node": "Skip if No Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip if No Matches": {
+      "main": [
+        [
+          {
+            "node": "Update ZB Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert CSV to File": {
+      "main": [
+        [
+          {
+            "node": "ZeroBounce Submit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

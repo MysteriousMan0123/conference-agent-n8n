@@ -1,0 +1,1925 @@
+{
+  "name": "Conference Agent final",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Conference Data Upload",
+        "formDescription": "Upload Screenshots or PDFs of conference details",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "conference_files",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        -2688,
+        176
+      ],
+      "id": "bda881a5-9bee-4270-8cff-fa8680b38fae",
+      "name": "On form submission",
+      "webhookId": "df3421ea-bb76-4c5d-8dcd-c74b8c564143"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst output = [];\n\nfor (const item of items) {\n  const binaries = item.binary || {};\n\n  for (const key in binaries) {\n    const binary = binaries[key];\n\n    output.push({\n      json: {\n        ocr_input_base64: binary.data,\n        mime_type: binary.mimeType,\n        file_name: binary.fileName,\n        original_binary_key: key,\n        status: \"success\",\n      },\n      binary: {\n        [key]: binary,\n      },\n    });\n  }\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2464,
+        176
+      ],
+      "id": "bc3fa9bc-d13a-4d51-8a8e-e5547d555317",
+      "name": "pdf/image identification"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.mime_type}}",
+                    "rightValue": "application/pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.mime_type}}",
+                    "rightValue": "image/",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -2240,
+        176
+      ],
+      "id": "e9df9aa7-030c-432a-9487-a5bbb2ae221d",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "conference_files",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -2016,
+        48
+      ],
+      "id": "214ba601-4ad7-4adf-a2a5-97e63a494c62",
+      "name": "Extract from File1"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const text =\n  $json.text ||\n  $json.content ||\n  '';\n\nconst textLength = text.length;\nconst wordCount = text.trim().split(/\\s+/).filter(Boolean).length;\n\nconst textQualityOk =\n  textLength > 300 && wordCount > 40;\n\nreturn {\n  json: {\n    ...$json,\n    text_length: textLength,\n    word_count: wordCount,\n    text_quality_ok: textQualityOk\n  },\n  binary: $binary\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1792,
+        48
+      ],
+      "id": "8ea89756-3aa6-408f-8f0a-3b185621e99a",
+      "name": "PDF text quality check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.text_quality_ok }}",
+              "rightValue": "True",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1568,
+        48
+      ],
+      "id": "dc78103c-5c3c-4848-877a-95967f5b7317",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  ...$json,\n  raw_text: $json.text\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "51b81674-1095-4044-be75-99ca6730c320",
+      "name": "pdf_text_to_raw_text"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "={{ $json.original_binary_key }}",
+        "destinationKey": "imageBase64",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -1344,
+        272
+      ],
+      "id": "afd8878c-1ff8-45f3-9a8d-ff7f0f811472",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.mime_type }}",
+              "rightValue": "image",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1120,
+        272
+      ],
+      "id": "e72a2232-59f7-46b3-ab16-6542c8f5668e",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vision.googleapis.com/v1/images:annotate",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_GOOGLE_VISION_API_KEY"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"requests\": [\n    {\n      \"image\": {\n        \"content\": \"{{ $json.imageBase64 }}\"\n      },\n      \"features\": [\n        {\n          \"type\": \"TEXT_DETECTION\"\n        }\n      ]\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -672,
+        176
+      ],
+      "id": "9fa96d70-1a58-494e-be0f-f8524455561a",
+      "name": "Vision Image OCR"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vision.googleapis.com/v1/files:annotate",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_GOOGLE_VISION_API_KEY"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n \"requests\":[\n  {\n   \"inputConfig\":{\n     \"mimeType\":\"application/pdf\",\n     \"content\": \"{{$json.imageBase64}}\"\n   },\n   \"features\":[\n     {\n      \"type\":\"DOCUMENT_TEXT_DETECTION\"\n     }\n   ]\n  }\n ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -896,
+        368
+      ],
+      "id": "81d78d2c-0b44-4818-89a1-6c77d7b71612",
+      "name": "Vision PDF OCR"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const rawText = $json.responses?.[0]?.fullTextAnnotation?.text || \"\";\n\nreturn {\n  json: {\n    raw_text: rawText.trim(),\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        176
+      ],
+      "id": "ceb0e266-bfe4-4338-9f02-62c09d7556f1",
+      "name": "OCR to raw_text"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let text = \"\";\n\nconst responses = $json.responses?.[0]?.responses || [];\n\nfor (const r of responses) {\n  if (r.fullTextAnnotation?.text) {\n    text += r.fullTextAnnotation.text + \"\\n\\n\";\n  }\n}\n\nreturn {\n  json: {\n    raw_text: text.trim()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        368
+      ],
+      "id": "f20d7d17-c544-45fc-bdf2-74299f112a04",
+      "name": "PDF-OCR to raw_text"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let text = $json.raw_text || \"\";\n\ntext = text\n  .replace(/(\\d{1,2}:\\d{2})/g, \"\\n$1\\n\")\n  .replace(/(\\d+%)/g, \"\\n$1\\n\")\n  .replace(/(Browse attendees by)/gi, \"\\n$1\\n\")\n  .replace(/(Recommended)/gi, \"\\n$1\\n\")\n  .replace(/(Bookmarked)/gi, \"\\n$1\\n\")\n  .replace(/(Participants)/gi, \"\\n$1\\n\")\n  .replace(/(See More)/gi, \"\\n$1\\n\");\n\ntext = text\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .replace(/[ \\t]+/g, \" \")\n  .trim();\n\nreturn {\n  json: {\n    raw_text: text\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        368
+      ],
+      "id": "58d956a4-cd5c-4b58-9496-672e40a1889f",
+      "name": "Pre-clean ocr text"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.raw_text || \"\";\n\nconst UI_NOISE_PATTERNS = [\n  /^[A-Z]$/,\n  /^\\d+$/,\n  /^\\d{1,2}:\\d{2}$/,\n  /^\\d+%$/,\n  /^\u2606$/,\n  /^All$/i,\n  /^Recommended$/i,\n  /^Bookmarked$/i,\n  /^Catego$/i,\n  /^Profile\\s?>?$/i,\n  /^Hi! Say Hi$/i,\n  /^QR.*$/i,\n  /^[A-Z]?[^\\w\\s]{1,3}$/,\n  /^Home$/i,\n  /^Agenda$/i,\n  /^Attendees$/i,\n  /^Community$/i,\n  /^Messages$/i,\n  /Agenda.*Attendees.*Community.*Messages/i,\n  /^Speaker$/i,\n  /^Participants$/i,\n  /^Organizer$/i,\n  /^Exhibitors$/i,\n  /Conference Planning Committee/i,\n  /Browse attendees by/i,\n  /See More/i,\n];\n\nfunction isLikelyGarbageCaps(line, nextLine) {\n  if (/^[A-Z]{1,2}$/.test(line)) return true;\n  if (/^[A-Z]{3}$/.test(line)) {\n    if (nextLine && /^[A-Z][a-z]/.test(nextLine)) return true;\n    return false;\n  }\n  return false;\n}\n\nconst splitLines = raw.split(\"\\n\").map(l => l.trim()).filter(l => l.length > 0);\nconst cleanedLines = [];\n\nfor (let i = 0; i < splitLines.length; i++) {\n  const line = splitLines[i];\n  const nextLine = splitLines[i + 1];\n  if (UI_NOISE_PATTERNS.some(rx => rx.test(line))) continue;\n  if (isLikelyGarbageCaps(line, nextLine)) continue;\n  cleanedLines.push(line);\n}\nconst finalLines = cleanedLines.map(line => {\n  return line.replace(/^[A-Z] (?=[A-Z][a-z])/, '');\n});\n\nreturn {\n  json: {\n    raw_text: finalLines.join(\"\\n\"),\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        272
+      ],
+      "id": "43c4882e-16cf-4c54-a211-b998cf31a629",
+      "name": "Clean OCR Text"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst output = [];\n\nconst companyWords = [\"School\", \"College\", \"International\", \"Academy\", \"Institute\", \"University\", \"Community\", \"District\"];\nconst namePattern = /^[A-Z][a-zA-Z'-]+(?:\\s[A-Z][a-zA-Z'-]+){1,2}$/;\n\nfunction looksLikeName(line) {\n  if (!namePattern.test(line)) return false;\n  return !companyWords.some(word => line.includes(word));\n}\n\nfor (const item of inputItems) {\n  let text = item.json.raw_text || \"\";\n  text = text.replace(/\\n([A-Z][a-z]+ [A-Z][a-z]+)/g, \"\\n\\n$1\");\n\n  const lines = text.split(\"\\n\").map(l => l.trim()).filter(l => l.length > 0);\n  let currentProfile = [];\n\n  for (let i = 0; i < lines.length; i++) {\n    const line = lines[i];\n    if (looksLikeName(line)) {\n      if (currentProfile.length > 1) {\n        output.push({ json: { raw_text: currentProfile.join(\"\\n\") } });\n        currentProfile = [];\n      }\n      currentProfile.push(line);\n      continue;\n    }\n    currentProfile.push(line);\n  }\n\n  if (currentProfile.length > 0) {\n    output.push({ json: { raw_text: currentProfile.join(\"\\n\") } });\n  }\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        272
+      ],
+      "id": "10a5db32-6e95-4cb1-8582-783fcfbe4085",
+      "name": "Segment Profiles"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a strict data extraction engine.\n\nThe input is OCR text representing ONE conference attendee profile.\n\nCRITICAL RULES (must be followed exactly):\n\n- Extract text exactly as it appears.\n- DO NOT complete, expand, infer, normalize, or fix truncated text.\n- If text is cut off, return it exactly as shown.\n- DO NOT guess missing words.\n- DO NOT use outside knowledge.\n- Preserve visible ellipses (\"...\") if present.\n- If a field does not exist, return null.\n\nSTRUCTURE HINT:\n\n- The first line is typically the person's name.\n- The second line is typically the job title.\n- The third line is typically the company or organization.\n- The fourth line (if present) is typically the location (city, region, or country).\n- Additional lines (badges like Speaker, Participants) should be ignored.\n-Single capital letters (like \"M\", \"E\", \"D\", \"R\") that appear before a name or title are avatar initials from the app UI. IGNORE them completely. They are NOT part of the name or title.\n\nOnly extract the following fields:\n- name\n- title\n- company\n- location\n\nOUTPUT RULES:\n\n- Return ONLY valid JSON.\n- Do not include explanations.\n- Do not include comments.\n- Do not include markdown.\n- Do not wrap the output in an array.\n\nOutput format:\n\n{\n  \"name\": string | null,\n  \"title\": string | null,\n  \"company\": string | null,\n  \"location\": string | null\n}"
+            },
+            {
+              "content": "=Here is OCR text from a conference app:\n\n{{ $json.raw_text }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        224,
+        272
+      ],
+      "id": "76796e04-2212-4bb9-a0ab-4a7284ff09c7",
+      "name": "Message a model for OCR",
+      "credentials": {
+        "openAiApi": {
+          "id": "nVy2QvhjpyvSZI3E",
+          "name": "OpenAi account 16"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a strict data extraction engine.\n\nThe input is raw text extracted from a conference attendee list in a PDF.\n\nEach attendee appears on one line in the format:\n\nName Title Company\n\nExample:\nSamir Apaya Account Executive LawtonAsia Insurance Brokers Ltd.\n\nCRITICAL RULES (must be followed exactly):\n\n- Extract text exactly as it appears.\n- DO NOT complete, expand, infer, normalize, or fix truncated text.\n- If text is cut off, return it exactly as shown.\n- DO NOT guess missing words.\n- Preserve visible ellipses (\"...\") if present.\n- Ignore header rows such as \"Name Title School Name\".\n\nDATA RULES:\n\n- Each line represents one attendee.\n- The first words form the name.\n- The final words represent the company or organization.\n- The text between them is the title.\n- If a title is missing, return null.\n- Location is not available in this format, always return null for location.\n\nOUTPUT RULES (STRICT):\n\n- Return ONLY valid JSON.\n- Return a JSON array.\n- Do NOT include explanations.\n- Do NOT include markdown.\n- Do NOT include code blocks.\n- Do NOT include text before or after the JSON.\n- The output must start with \"[\" and end with \"]\".\n\nOutput format:\n\n[\n  {\n    \"name\": string | null,\n    \"title\": string | null,\n    \"company\": string | null,\n    \"location\": null\n  }\n]"
+            },
+            {
+              "content": "=Here is OCR text from a conference app:\n\n{{ $json.raw_text }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "606d8aaf-4c6d-49a4-a18f-720ba3e86742",
+      "name": "Message a model for text based pdf",
+      "credentials": {
+        "openAiApi": {
+          "id": "nVy2QvhjpyvSZI3E",
+          "name": "OpenAi account 16"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "871a11dd-c140-4d4b-9350-872f0ff34213",
+              "name": "raw_text",
+              "value": "={{ $json.output[0].content[0].text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        576,
+        272
+      ],
+      "id": "cb87a06d-2224-4a6d-a49c-880e056ff817",
+      "name": "Receiving raw LLM text(string)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ee9f2aee-3e6c-41c1-a9a9-3a0894142d0d",
+              "name": "raw_text",
+              "value": "={{ $json.output[0].content[0].text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        576,
+        0
+      ],
+      "id": "0db943fc-8e25-41fb-a7a6-94f0cba64195",
+      "name": "Receiving raw LLM text(string)1"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.raw_text;\n\ntry {\n  return {\n    json: JSON.parse(raw)\n  };\n} catch (error) {\n  return {\n    json: {\n      name: null,\n      title: null,\n      company: null,\n      location: null,\n      error: \"Invalid JSON from LLM\"\n    }\n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        272
+      ],
+      "id": "e9bd8831-2a7b-4e2a-870b-8dd5b6f2f177",
+      "name": "parsing raw LLM text"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst allAttendees = [];\n\nfor (const item of items) {\n  const raw = item.json.raw_text;\n  if (!raw) continue;\n\n  let attendees;\n  try {\n    attendees = JSON.parse(raw);\n  } catch (e) {\n    continue;\n  }\n\n  if (!Array.isArray(attendees)) continue;\n\n  for (const person of attendees) {\n    allAttendees.push({\n      json: {\n        name: person.name ?? null,\n        title: person.title ?? null,\n        company: person.company ?? null,\n        location: person.location ?? null,\n      }\n    });\n  }\n}\n\nreturn allAttendees;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "id": "eb55c318-3dbd-4648-8ab2-408fbe1be2f1",
+      "name": "Converting string to array"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst seen = new Set();\nconst deduped = [];\n\nfor (const item of items) {\n  const name = item.json.name?.trim();\n  const company = item.json.company?.trim();\n  const title = item.json.title?.trim();\n  const location = item.json.location?.trim() || null;\n\n  if (!name || !company) continue;\n\n  const key = `${name.toLowerCase()}|${company.toLowerCase()}|${(title || \"\").toLowerCase()}`;\n\n  if (seen.has(key)) continue;\n  seen.add(key);\n\n  deduped.push({\n    json: {\n      name,\n      title: title || null,\n      company,\n      location,\n    }\n  });\n}\n\nreturn deduped;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        176
+      ],
+      "id": "77482e3d-6ef9-4b75-b4d7-88fc0852659e",
+      "name": "Deduplication"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Extracted Text",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Title": "={{ $json.title }}",
+            "School Name": "={{ $json.company }}",
+            "Location": "={{ $json.location }}",
+            "Enrichment_status": "Pending",
+            "Run_id": "={{$execution.id}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "School Name",
+              "displayName": "School Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Enrichment_status",
+              "displayName": "Enrichment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Run_id",
+              "displayName": "Run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1248,
+        176
+      ],
+      "id": "867c0a6b-9fa1-4cb7-ab95-b51900b85081",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2688,
+        736
+      ],
+      "id": "be4ff5de-12db-4a98-85a9-b92cc7a0504c",
+      "name": "When clicking 'Execute workflow'"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Extracted Text",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Enrichment_status",
+              "lookupValue": "Ready for enrichment"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2464,
+        736
+      ],
+      "id": "7e14315f-3823-482d-aa62-0aec1c9b1b8c",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst output = [];\n\nfor (const item of items) {\n  const name = item.json.Name?.trim();\n  const school = item.json['School Name']?.trim();\n\n  if (name && school && school.length > 2) {\n    output.push({\n      json: {\n        ...item.json,\n        eligible: true\n      }\n    });\n  } else {\n    output.push({\n      json: {\n        ...item.json,\n        eligible: false,\n        skip_reason: !name ? 'Missing name' : !school ? 'Missing organization' : 'Organization too short'\n      }\n    });\n  }\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2240,
+        736
+      ],
+      "id": "0fe786b5-8607-4dc1-92f9-ec11e1d51a36",
+      "name": "Pre-filter eligible rows",
+      "outputs": [
+        "main",
+        "main"
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst seen = new Map();\nconst uniqueSchools = [];\n\nfor (const item of items) {\n  const school = item.json['School Name']?.trim();\n  const location = item.json.Location?.trim() || '';\n  if (!school) continue;\n\n  const key = school.toLowerCase();\n  if (!seen.has(key)) {\n    seen.set(key, true);\n    uniqueSchools.push({\n      json: {\n        school_name: school,\n        location: location,\n        cleaned_school: school.replace(/\\.{2,}/g, '').replace(/\\s+/g, ' ').trim()\n      }\n    });\n  }\n}\n\nreturn uniqueSchools;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1792,
+        656
+      ],
+      "id": "feeda6f4-98e7-43fd-996b-61c893d74244",
+      "name": "Deduplicate school names"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/api/v1/mixed_companies/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "YOUR_APOLLO_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_name\": \"{{ $json.cleaned_school }}\",\n  \"page\": 1,\n  \"per_page\": 1\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1568,
+        656
+      ],
+      "id": "1f8f2163-f3dc-4a87-87c9-097f6f06d901",
+      "name": "Apollo Org Search"
+    },
+    {
+      "parameters": {
+        "jsCode": "const contacts = $('Pre-filter eligible rows').all();\nconst orgResults = $('Extract org data').all();\n\nconst orgMap = new Map();\nfor (const org of orgResults) {\n  orgMap.set(org.json.searched_school.toLowerCase(), org.json);\n}\n\nreturn contacts.map(contact => {\n  const school = contact.json['School Name']?.trim() || '';\n  const orgData = orgMap.get(school.toLowerCase()) || {};\n\n  return {\n    json: {\n      row_number: contact.json.row_number,\n      name: contact.json.Name,\n      original_title: contact.json.Title,\n      original_school: contact.json['School Name'],\n      school_name: orgData.org_name || contact.json['School Name'],\n      location: contact.json.Location || null,\n      org_id: orgData.org_id || null,\n      domain: orgData.domain || null,\n      org_match: orgData.org_match || 'not_found'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        656
+      ],
+      "id": "caa30f05-417e-497b-be65-dc3620bb6154",
+      "name": "Rejoin contacts with org data"
+    },
+    {
+      "parameters": {
+        "batchSize": 10,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -896,
+        656
+      ],
+      "id": "3977bed3-8543-48b0-b08d-68a8a16eb439",
+      "name": "Batch of 10"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn [{\n  json: {\n    details: items.map(item => {\n      const nameParts = (item.json.name || '').trim().split(/\\s+/);\n      const firstName = nameParts[0] || '';\n      const lastName = nameParts.slice(1).join(' ') || '';\n\n      const detail = {\n        first_name: firstName,\n        last_name: lastName,\n        metadata: {\n          row_number: item.json.row_number,\n          name: item.json.name,\n          school_name: item.json.school_name,\n          original_title: item.json.original_title\n        }\n      };\n\n      if (item.json.domain) {\n        detail.domain = item.json.domain;\n      } else {\n        detail.organization_name = item.json.school_name;\n      }\n\n      return detail;\n    })\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        592
+      ],
+      "id": "4cfcaf6a-9fef-4bb0-9667-aefa6a51fa13",
+      "name": "Prepare batch for enrichment"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/api/v1/people/bulk_match",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "YOUR_APOLLO_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "details",
+              "value": "={{ $json.details }}"
+            },
+            {
+              "name": "reveal_personal_emails",
+              "value": "true"
+            },
+            {
+              "name": "reveal_phone_number",
+              "value": "true"
+            },
+            {
+              "name": "run_waterfall_email",
+              "value": "true"
+            },
+            {
+              "name": "run_waterfall_phone",
+              "value": "true"
+            },
+            {
+              "name": "webhook_url",
+              "value": "https://your-n8n-instance.example.com/webhook/apollo-enrichment"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -448,
+        592
+      ],
+      "id": "f3fbf3fc-ce9b-4fc0-8457-f36b80265b4c",
+      "name": "Apollo Bulk Enrichment"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst matches = items[0].json.matches || [];\nconst contacts = $('Prepare batch for enrichment').first().json.details || [];\n\nreturn matches.map((person, index) => {\n  const meta = contacts[index]?.metadata || {};\n\n  return {\n    json: {\n      source_row: meta.row_number ?? null,\n      name: meta.name ?? null,\n      school: meta.school_name ?? null,\n      original_title: meta.original_title ?? null,\n      apollo_title: person?.title ?? null,\n      email: null,\n      phone: null,\n      linkedin: person?.linkedin_url ?? null,\n      country: person?.country ?? null,\n      domain: contacts[index]?.domain ?? null,\n      match_status: person ? 'Pending Waterfall' : '',\n      apollo_id: person?.id ?? null\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        592
+      ],
+      "id": "cbb673ae-f6b0-4821-b3c0-f483071d4106",
+      "name": "Parse Enrichment Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => ({\n  json: {\n    source_row: item.json.row_number,\n    name: item.json.Name,\n    school: item.json['School Name'],\n    original_title: item.json.Title,\n    apollo_title: null,\n    email: null,\n    phone: null,\n    linkedin: null,\n    country: null,\n    domain: null,\n    match_status: '',\n    apollo_id: null,\n    lifecycle_stage: null\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        752
+      ],
+      "id": "f35323f6-a8e6-4c96-ac0c-0acb670eb644",
+      "name": "Format unmatched (blank cells)"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 515680408,
+          "mode": "list",
+          "cachedResultName": "Enriched Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=515680408"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Source Row": "={{ $json.source_row }}",
+            "Name": "={{ $json.name }}",
+            "School": "={{ $json.school }}",
+            "Original Title": "={{ $json.original_title }}",
+            "Apollo Title": "={{ $json.apollo_title }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "LinkedIn": "={{ $json.linkedin }}",
+            "Country": "={{ $json.country }}",
+            "Domain": "={{ $json.domain }}",
+            "Match_status": "={{ $json.match_status }}",
+            "Apollo Id": "={{ $json.apollo_id }}",
+            "Lifecycle Stage": "={{ $json.lifecycle_stage }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Source Row",
+              "displayName": "Source Row",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "School",
+              "displayName": "School",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Original Title",
+              "displayName": "Original Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Apollo Title",
+              "displayName": "Apollo Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Country",
+              "displayName": "Country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Match_status",
+              "displayName": "Match_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Apollo Id",
+              "displayName": "Apollo Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Lifecycle Stage",
+              "displayName": "Lifecycle Stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        736
+      ],
+      "id": "f20d7e66-da52-4c32-b149-ec17c824ff5e",
+      "name": "Append to Enriched Data",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "apollo-enrichment",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2688,
+        1104
+      ],
+      "id": "006cecee-fc06-4116-b157-473e59a69223",
+      "name": "Webhook",
+      "webhookId": "4c8efdab-9fb2-4602-9e50-c872126cfbdd"
+    },
+    {
+      "parameters": {
+        "jsCode": "const people = $input.first().json.body.people;\n\nreturn people.map(person => {\n  const email = person.emails?.[0]?.email ?? null;\n  const phone = person.phone_numbers?.[0]?.sanitized_number ?? null;\n  const linkedin = person.linkedin_url ?? null;\n\n  return {\n    json: {\n      apollo_id: person.id,\n      email: email,\n      phone: phone,\n      linkedin: linkedin,\n      match_status: (email || phone || linkedin) ? 'Enriched' : 'No Data found'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2464,
+        1104
+      ],
+      "id": "82e825e6-bca6-48d7-b2e8-f8f4ba74659e",
+      "name": "Parse Webhook Results"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Conference Agent",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 515680408,
+          "mode": "list",
+          "cachedResultName": "Enriched Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=515680408"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "Match_status": "={{ $json.match_status }}",
+            "Apollo Id": "={{ $json.apollo_id }}"
+          },
+          "matchingColumns": [
+            "Apollo Id"
+          ],
+          "schema": [
+            {
+              "id": "Source Row",
+              "displayName": "Source Row",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "School",
+              "displayName": "School",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Original Title",
+              "displayName": "Original Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Apollo Title",
+              "displayName": "Apollo Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Country",
+              "displayName": "Country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Match_status",
+              "displayName": "Match_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Apollo Id",
+              "displayName": "Apollo Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Lifecycle Stage",
+              "displayName": "Lifecycle Stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ZB status",
+              "displayName": "ZB status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2240,
+        1104
+      ],
+      "id": "c8733899-388b-4a87-8354-d6768f8fd6fb",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iL29O4d3r2PadGLw",
+          "name": "Google Sheets account 22"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "671d9e4a-d251-40b8-9e01-240f27fbe049",
+              "leftValue": "={{ $json.eligible }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -2016,
+        736
+      ],
+      "id": "fdc66aa1-3399-4fe9-b47a-3bf8ebd98bf2",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orgs = [...($json.accounts || []), ...($json.organizations || [])];\nconst searchedSchool = $('Deduplicate school names').item.json.school_name;\n\nif (orgs.length === 0) {\n  return {\n    json: {\n      searched_school: searchedSchool,\n      org_id: null,\n      org_name: null,\n      domain: null,\n      org_match: 'not_found'\n    }\n  };\n}\n\nconst org = orgs[0];\n\nreturn {\n  json: {\n    searched_school: searchedSchool,\n    org_id: org.id,\n    org_name: org.name,\n    domain: org.primary_domain || org.domain || org.website_url || null,\n    org_match: 'matched'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        656
+      ],
+      "id": "c7c08986-2d3f-459d-8759-1c41e7e9d808",
+      "name": "Extract org data"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst seen = new Map();\nconst unique = [];\n\nfor (const item of items) {\n  const domain = (item.json.domain || item.json.Domain || '').trim().toLowerCase();\n  if (!domain || seen.has(domain)) continue;\n  seen.set(domain, true);\n  unique.push({\n    json: { domain: domain }\n  });\n}\n\nreturn unique;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        592
+      ],
+      "id": "bb7ea214-b082-443b-af8c-d770fd84b71a",
+      "name": "Deduplicate domains"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.filter(item => {\n  const domain = item.json.domain || item.json.Domain;\n  return domain && domain.length > 0 && domain !== 'undefined';\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        592
+      ],
+      "id": "a154fd13-e76e-417c-869f-90d336635a0d",
+      "name": "Filter rows with domain"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "company",
+        "operation": "searchByDomain",
+        "domain": "={{ $json.domain }}",
+        "limit": 5,
+        "options": {
+          "properties": [
+            "toddle_lifecycle_stage"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        592
+      ],
+      "id": "55ac74e9-4383-400b-833f-ae57d08514e6",
+      "name": "Search for a company by Domain",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "9qUnChBhj9Lgdlxd",
+          "name": "HubSpot account 6"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const searchedDomain = $('Deduplicate domains').item.json.domain;\nconst props = $json.properties || {};\nconst tlsRaw = props.toddle_lifecycle_stage;\nconst lifecycle = (typeof tlsRaw === 'object' && tlsRaw !== null) ? tlsRaw.value : tlsRaw || null;\n\nreturn {\n  json: {\n    domain: searchedDomain,\n    lifecycle_stage: lifecycle\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        592
+      ],
+      "id": "03e0526e-821b-4663-929e-9c1bd336dcd7",
+      "name": "Extract lifecycle stage"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Parse Enrichment Results').all();\nconst hubspotResults = $('Extract lifecycle stage').all();\n\nconst stageMap = new Map();\nfor (const result of hubspotResults) {\n  stageMap.set(result.json.domain, result.json.lifecycle_stage);\n}\n\nreturn rows.map(row => {\n  const domain = (row.json.domain || '').trim().toLowerCase();\n  return {\n    json: {\n      ...row.json,\n      lifecycle_stage: stageMap.get(domain) || null\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        592
+      ],
+      "id": "f128d5f1-0dbf-4c88-84eb-d6b6580b06da",
+      "name": "Rejoin lifecycle with rows"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "pdf/image identification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "pdf/image identification": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Extract from File1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File1": {
+      "main": [
+        [
+          {
+            "node": "PDF text quality check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF text quality check": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "pdf_text_to_raw_text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "pdf_text_to_raw_text": {
+      "main": [
+        [
+          {
+            "node": "Message a model for text based pdf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Vision Image OCR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Vision PDF OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision Image OCR": {
+      "main": [
+        [
+          {
+            "node": "OCR to raw_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision PDF OCR": {
+      "main": [
+        [
+          {
+            "node": "PDF-OCR to raw_text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR to raw_text": {
+      "main": [
+        [
+          {
+            "node": "Clean OCR Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF-OCR to raw_text": {
+      "main": [
+        [
+          {
+            "node": "Pre-clean ocr text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-clean ocr text": {
+      "main": [
+        [
+          {
+            "node": "Clean OCR Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean OCR Text": {
+      "main": [
+        [
+          {
+            "node": "Segment Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Segment Profiles": {
+      "main": [
+        [
+          {
+            "node": "Message a model for OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model for OCR": {
+      "main": [
+        [
+          {
+            "node": "Receiving raw LLM text(string)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receiving raw LLM text(string)": {
+      "main": [
+        [
+          {
+            "node": "parsing raw LLM text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "parsing raw LLM text": {
+      "main": [
+        [
+          {
+            "node": "Deduplication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model for text based pdf": {
+      "main": [
+        [
+          {
+            "node": "Receiving raw LLM text(string)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receiving raw LLM text(string)1": {
+      "main": [
+        [
+          {
+            "node": "Converting string to array",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Converting string to array": {
+      "main": [
+        [
+          {
+            "node": "Deduplication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplication": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Pre-filter eligible rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-filter eligible rows": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate school names": {
+      "main": [
+        [
+          {
+            "node": "Apollo Org Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo Org Search": {
+      "main": [
+        [
+          {
+            "node": "Extract org data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejoin contacts with org data": {
+      "main": [
+        [
+          {
+            "node": "Batch of 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch of 10": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare batch for enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare batch for enrichment": {
+      "main": [
+        [
+          {
+            "node": "Apollo Bulk Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo Bulk Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Parse Enrichment Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Enrichment Results": {
+      "main": [
+        [
+          {
+            "node": "Filter rows with domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format unmatched (blank cells)": {
+      "main": [
+        [
+          {
+            "node": "Append to Enriched Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Webhook Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Webhook Results": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate school names",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format unmatched (blank cells)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract org data": {
+      "main": [
+        [
+          {
+            "node": "Rejoin contacts with org data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Enriched Data": {
+      "main": [
+        [
+          {
+            "node": "Batch of 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter rows with domain": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate domains": {
+      "main": [
+        [
+          {
+            "node": "Search for a company by Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search for a company by Domain": {
+      "main": [
+        [
+          {
+            "node": "Extract lifecycle stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract lifecycle stage": {
+      "main": [
+        [
+          {
+            "node": "Rejoin lifecycle with rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejoin lifecycle with rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Enriched Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
